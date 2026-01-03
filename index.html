@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>بذرة صدقة - تبرع ومساعدة</title>
+    
+    <!-- Material Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+    <!-- Google Fonts (Cairo) -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS (For interactive map picking) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <!-- Link to Manifest -->
+<link rel="manifest" href="manifest.json">
+
+<!-- Meta tags for iOS (Add to Home Screen) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="بذرة صدقة">
+
+<!-- Link to Service Worker -->
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js')
+        .then(reg => console.log('Service Worker: Registered'))
+        .catch(err => console.log('Service Worker: Error: ' + err));
+    });
+  }
+</script>
+    <style>
+        /* --- CSS VARIABLES & RESET --- */
+        :root {
+            --md-sys-color-primary: #006c4c;
+            --md-sys-color-on-primary: #ffffff;
+            --md-sys-color-primary-container: #89f8c7;
+            --md-sys-color-on-primary-container: #002114;
+            --md-sys-color-secondary: #4d6357;
+            --md-sys-color-background: #fafdf9;
+            --md-sys-color-surface: #fafdf9;
+            --md-sys-color-surface-variant: #dbe5de;
+            --md-sys-color-on-surface: #191c1a;
+            --md-sys-color-error: #ba1a1a;
+            --md-sys-color-warning: #f57f17;
+            
+            --border-radius: 12px;
+            --shadow-1: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24);
+            --shadow-2: 0 4px 6px rgba(0,0,0,0.15);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; tap-highlight-color: transparent; }
+        
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: var(--md-sys-color-on-surface);
+        }
+
+        /* --- APP CONTAINER --- */
+        #app-root {
+            width: 100%;
+            max-width: 480px;
+            height: 100vh;
+            max-height: 900px;
+            background-color: var(--md-sys-color-surface);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 0 20px rgba(0,0,0,0.2);
+        }
+
+        @media (min-width: 500px) {
+            #app-root {
+                border-radius: 24px;
+                height: 90vh;
+                border: 8px solid #333;
+            }
+        }
+
+        /* --- TYPOGRAPHY & COMMON UI --- */
+        h1, h2, h3 { font-weight: 700; }
+        p { line-height: 1.5; font-size: 0.95rem; }
+        
+        .screen {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            display: none; 
+            flex-direction: column;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        .screen.active { display: flex; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .btn {
+            background-color: var(--md-sys-color-primary);
+            color: var(--md-sys-color-on-primary);
+            border: none;
+            padding: 12px 20px;
+            border-radius: 20px;
+            font-family: inherit;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: 0.2s;
+            margin-top: 10px;
+        }
+        .btn:hover { opacity: 0.9; }
+        .btn.outline {
+            background-color: transparent;
+            border: 1px solid var(--md-sys-color-primary);
+            color: var(--md-sys-color-primary);
+        }
+        .btn.text { background: none; color: var(--md-sys-color-primary); width: auto; padding: 8px; }
+        .btn.warning { background-color: var(--md-sys-color-warning); color: white; }
+        .btn.disabled { background-color: #ccc; color: #666; cursor: not-allowed; }
+        
+        /* Action Buttons Styles */
+        .btn-action {
+            width: auto;
+            padding: 6px 12px;
+            font-size: 0.85rem;
+            margin-top: 0;
+            margin-right: 5px; 
+            border-radius: 8px;
+        }
+        .btn-delete { background-color: var(--md-sys-color-error); color: white; }
+        .btn-done { background-color: #388e3c; color: white; }
+
+        .input-group { margin-bottom: 16px; }
+        .input-group label { display: block; margin-bottom: 6px; font-size: 0.9rem; color: var(--md-sys-color-secondary); }
+        .input-group input, .input-group select, .input-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: var(--border-radius);
+            font-family: inherit;
+            font-size: 1rem;
+            background: #fff;
+        }
+        .input-group input:focus { outline: 2px solid var(--md-sys-color-primary); border-color: transparent; }
+
+        .card {
+            background: #fff;
+            border-radius: var(--border-radius);
+            padding: 16px;
+            margin-bottom: 12px;
+            box-shadow: var(--shadow-1);
+            border: 1px solid #eee;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .card:active { background-color: #f5f5f5; }
+
+        /* --- MODAL STYLES --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6);
+            z-index: 1000;
+            display: none;
+            justify-content: center;
+            align-items: flex-end;
+        }
+        .modal-overlay.active { display: flex; }
+        
+        .modal-content {
+            background: #fff;
+            width: 100%;
+            max-width: 480px;
+            border-radius: 20px 20px 0 0;
+            padding: 24px;
+            max-height: 80vh;
+            overflow-y: auto;
+            animation: slideUp 0.3s ease;
+        }
+        @media (min-width: 500px) {
+            .modal-overlay { align-items: center; }
+            .modal-content { border-radius: 20px; width: 90%; }
+        }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .detail-row:last-child { border-bottom: none; }
+        .detail-label { color: #666; font-size: 0.9rem; }
+        .detail-value { font-weight: 600; color: #333; }
+        .detail-value.link { text-decoration: underline; color: var(--md-sys-color-primary); cursor: pointer; }
+
+        /* --- NAVIGATION --- */
+        .bottom-nav {
+            background: #fff;
+            display: flex;
+            justify-content: space-around;
+            padding: 10px 0;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+            z-index: 10;
+        }
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: #888;
+            font-size: 0.75rem;
+            cursor: pointer;
+            background: none;
+            border: none;
+        }
+        .nav-item.active { color: var(--md-sys-color-primary); }
+        .nav-item .material-icons-round { font-size: 24px; margin-bottom: 4px; }
+
+        /* --- SUB-TABS --- */
+        .sub-tabs {
+            display: flex;
+            background: #f0f0f0;
+            border-radius: 12px;
+            padding: 4px;
+            margin-bottom: 15px;
+        }
+        .sub-tab {
+            flex: 1;
+            text-align: center;
+            padding: 8px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            color: #666;
+            transition: 0.2s;
+        }
+        .sub-tab.active {
+            background: #fff;
+            color: var(--md-sys-color-primary);
+            font-weight: bold;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        /* --- HEADER --- */
+        .app-header {
+            padding: 16px;
+            background: #fff;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            z-index: 9;
+        }
+
+        /* --- AUTH TABS --- */
+        .auth-tabs { display: flex; margin-bottom: 20px; border-bottom: 2px solid #eee; }
+        .auth-tab {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            font-weight: bold;
+            color: #888;
+            transition: 0.2s;
+        }
+        .auth-tab.active { color: var(--md-sys-color-primary); border-bottom: 2px solid var(--md-sys-color-primary); }
+
+        /* --- SPLASH --- */
+        #splash {
+            background: var(--md-sys-color-primary);
+            color: white;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            z-index: 100;
+        }
+        .logo-circle {
+            width: 100px;
+            height: 100px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+        
+        /* Role Selector */
+        .role-selector { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .role-card {
+            border: 2px solid #ddd;
+            border-radius: var(--border-radius);
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .role-card.selected { border-color: var(--md-sys-color-primary); background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+
+        /* Lists */
+        .item-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+        .status-badge {
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: bold;
+        }
+        .status-active { background: #e6f4ea; color: #1e8e3e; }
+        .status-reserved { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+        .status-completed { background: #eee; color: #555; text-decoration: line-through; }
+
+        /* Notification Item */
+        .notif-card {
+            background: #fff;
+            border-radius: var(--border-radius);
+            padding: 12px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: start;
+            gap: 12px;
+            box-shadow: var(--shadow-1);
+            border-right: 4px solid var(--md-sys-color-primary);
+        }
+        .notif-icon {
+            background: #f0f0f0;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--md-sys-color-primary);
+        }
+        .notif-content { flex: 1; }
+        .notif-title { font-weight: bold; font-size: 0.95rem; margin-bottom: 4px; }
+        .notif-time { font-size: 0.75rem; color: #888; }
+
+        /* FAB */
+        .fab {
+            position: absolute;
+            bottom: 80px;
+            left: 20px;
+            width: 56px;
+            height: 56px;
+            border-radius: 16px;
+            background: var(--md-sys-color-primary);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: var(--shadow-2);
+            cursor: pointer;
+            border: none;
+            z-index: 20;
+        }
+        [dir="rtl"] .fab { left: auto; right: 20px; }
+
+        /* Toast */
+        #toast {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            background: #323232;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 24px;
+            font-size: 0.9rem;
+            z-index: 200;
+            transition: transform 0.3s ease;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 90%;
+            max-width: 400px;
+        }
+        #toast.show { transform: translateX(-50%) translateY(0); }
+
+        /* MAP CONTAINER */
+        .map-container {
+            width: 100%;
+            height: 250px;
+            border-radius: var(--border-radius);
+            margin-bottom: 8px;
+            z-index: 1; 
+            background-color: #eee;
+        }
+        
+        /* Google Maps Iframe Styles */
+        .google-map-embed {
+            width: 100%;
+            height: 100%;
+            border: 0;
+            border-radius: var(--border-radius);
+        }
+
+        /* Request Actions Container */
+        .request-actions {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 10px;
+            border-top: 1px solid #eee;
+            padding-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-root">
+    <!-- Toast Notification -->
+    <div id="toast">
+        <span class="material-icons-round" style="color: #4caf50;">check_circle</span>
+        <span id="toast-message">تمت العملية بنجاح</span>
+    </div>
+
+    <!-- 1. Splash Screen -->
+    <div id="splash" class="screen active">
+        <div class="logo-circle">
+            <span class="material-icons-round" style="font-size: 48px;">spa</span>
+        </div>
+        <h1>بذرة صدقة</h1>
+        <p>منصة لدعم المساجد وغسل الأموات</p>
+        <br>
+        <div class="loading-spinner" style="font-size: 0.8rem; opacity: 0.8;">جاري التحميل...</div>
+    </div>
+
+    <!-- 2. Auth Screen -->
+    <div id="auth-screen" class="screen">
+        <div class="auth-tabs">
+            <div id="tab-login" class="auth-tab active" onclick="setAuthMode('login')">تسجيل الدخول</div>
+            <div id="tab-register" class="auth-tab" onclick="setAuthMode('register')">إنشاء حساب</div>
+        </div>
+
+        <!-- LOGIN FORM -->
+        <div id="login-form-container" style="text-align: center; margin-bottom: 20px;">
+            <h2 style="margin-bottom: 10px;">مرحباً بعودتك</h2>
+            <p style="margin-bottom: 20px;">أدخل رقم هاتفك للدخول</p>
+            <form onsubmit="handleLogin(event)">
+                <div class="input-group">
+                    <label>رقم الهاتف</label>
+                    <input type="tel" id="login-phone" placeholder="09xxxxxxxx" required>
+                </div>
+                <button type="submit" class="btn">دخول</button>
+            </form>
+        </div>
+
+        <!-- REGISTER FORM -->
+        <div id="register-form-container" style="display:none;">
+            <div style="text-align: center; margin-bottom: 20px;">
+                <h2>إنشاء حساب جديد</h2>
+                <p>سجل بياناتك للبدء في المنصة</p>
+            </div>
+
+            <div class="role-selector">
+                <div class="role-card selected" onclick="selectRole('publisher', this)">
+                    <span class="material-icons-round">manage_accounts</span>
+                    <div>ناشر (مسؤول)</div>
+                </div>
+                <div class="role-card" onclick="selectRole('donor', this)">
+                    <span class="material-icons-round">volunteer_activism</span>
+                    <div>متبرع</div>
+                </div>
+            </div>
+
+            <form id="register-form" onsubmit="handleRegister(event)">
+                <div id="publisher-fields">
+                    <div class="input-group">
+                        <label>نوع النشاط</label>
+                        <select id="reg-activity">
+                            <option value="water">محطة تحلية المياه</option>
+                            <option value="funeral">مغسلة الأموات</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label>اسم المسجد أو المنشأة</label>
+                        <input type="text" id="reg-facility-name" placeholder="مثال: مسجد الرحمة">
+                    </div>
+                    <div class="input-group">
+                        <label>العنوان</label>
+                        <input type="text" id="reg-address" placeholder="المدينة، الحي">
+                    </div>
+                    <div class="input-group">
+                        <label>الموقع على الخريطة (اضغط لتحديد)</label>
+                        <!-- Interactive Leaflet Map for Picking (Free) -->
+                        <div id="reg-map" class="map-container"></div>
+                        <input type="hidden" id="reg-lat">
+                        <input type="hidden" id="reg-lng">
+                        <small id="map-status" style="color: var(--md-sys-color-primary); display:none;">تم تحديد الموقع</small>
+                    </div>
+                    <div class="input-group">
+                        <label>اسم المدير المسؤول</label>
+                        <input type="text" id="reg-manager-name" placeholder="الاسم الكامل">
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label>رقم الهاتف</label>
+                    <input type="tel" id="reg-phone" placeholder="09xxxxxxxx" required>
+                </div>
+
+                <button type="submit" class="btn">تسجيل وبدء الاستخدام</button>
+            </form>
+        </div>
+        
+        <div style="text-align:center; margin-top:20px;">
+             <button class="btn text" onclick="loadDummyData()">تحميل بيانات تجريبية</button>
+        </div>
+    </div>
+
+    <!-- 3. Publisher Dashboard -->
+    <div id="publisher-dashboard" class="screen" style="padding-bottom: 80px;">
+        <div class="app-header">
+            <h3 id="pub-header-title">لوحة الناشر</h3>
+            <button class="btn text" onclick="logout()"><span class="material-icons-round">logout</span></button>
+        </div>
+
+        <div class="card" style="display: flex; padding: 5px; margin-bottom: 15px;">
+            <button class="btn text" style="flex:1" id="tab-pub-needs" onclick="switchPublisherTab('needs')">الاحتياجات</button>
+            <button class="btn text" style="flex:1" id="tab-pub-requests" onclick="switchPublisherTab('requests')">طلباتي</button>
+            <button class="btn text" style="flex:1" id="tab-pub-profile" onclick="switchPublisherTab('profile')">الملف</button>
+        </div>
+
+        <!-- View: Add Need -->
+        <div id="view-pub-add-need" style="display:none;">
+            <h3>إضافة احتياج جديد</h3>
+            <form onsubmit="handleAddNeed(event)">
+                <div class="input-group">
+                    <label>نوع الاحتياج</label>
+                    <select id="need-type" onchange="toggleNeedFields()">
+                        <option value="filter">فلتر (لتحلية)</option>
+                        <option value="shroud">كفن (للمغسلة)</option>
+                    </select>
+                </div>
+                <div class="input-group" id="need-model-group">
+                    <label>موديل / نوع الفلتر</label>
+                    <input type="text" id="need-model" placeholder="مثال: 20 إنش">
+                </div>
+                <div class="input-group">
+                    <label>اسم الشركة</label>
+                    <input type="text" id="need-company" placeholder="الشركة المصنعة">
+                </div>
+                <button type="submit" class="btn">حفظ الاحتياج</button>
+                <button type="button" class="btn outline" onclick="switchPublisherTab('needs')">إلغاء</button>
+            </form>
+        </div>
+
+        <!-- View: Needs List -->
+        <div id="view-pub-needs-list">
+            <div style="text-align:center; padding: 20px; color:#888;">لا توجد احتياجات مسجلة.</div>
+        </div>
+
+        <!-- View: Create Request -->
+        <div id="view-pub-create-request" style="display:none;">
+            <h3>إنشاء طلب تبرع</h3>
+            <form onsubmit="handleCreateRequest(event)">
+                <div class="input-group">
+                    <label>اختر الاحتياج</label>
+                    <select id="req-need-select" required></select>
+                </div>
+                <div class="input-group">
+                    <label>الكمية المطلوبة</label>
+                    <input type="number" id="req-quantity" min="1" required>
+                </div>
+                <div class="input-group">
+                    <label>التكلفة التقديرية (د.ل)</label>
+                    <input type="number" id="req-cost" min="0" placeholder="0" required>
+                </div>
+                <button type="submit" class="btn">نشر الطلب</button>
+                <button type="button" class="btn outline" onclick="switchPublisherTab('requests')">إلغاء</button>
+            </form>
+        </div>
+
+        <!-- View: Requests List (Publisher) -->
+        <div id="view-pub-requests-list">
+            <div class="sub-tabs">
+                <div class="sub-tab active" id="subtab-pub-pending" onclick="filterPubRequests('pending')">قيد التنفيذ</div>
+                <div class="sub-tab" id="subtab-pub-done" onclick="filterPubRequests('done')">مكتمل</div>
+            </div>
+            <div id="pub-requests-container"></div>
+        </div>
+
+        <!-- View: Publisher Profile -->
+        <div id="view-pub-profile">
+            <div class="card" style="text-align: center;">
+                <div style="width: 80px; height: 80px; background: #ddd; border-radius: 50%; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center;">
+                    <span class="material-icons-round" style="font-size: 40px; color: #666;">account_circle</span>
+                </div>
+                <h3 id="profile-name">اسم المنشأة</h3>
+                <p id="profile-type" style="color:var(--md-sys-color-primary)">نوع النشاط</p>
+            </div>
+            <div class="card">
+                <div class="item-row"><span>المسؤول:</span> <strong id="profile-manager">-</strong></div>
+                <div class="item-row"><span>الهاتف:</span> <strong id="profile-phone">-</strong></div>
+            </div>
+        </div>
+
+        <button id="fab-pub" class="fab" onclick="handleFabClick()">
+            <span class="material-icons-round">add</span>
+        </button>
+    </div>
+
+    <!-- 4. Donor Dashboard -->
+    <div id="donor-dashboard" class="screen" style="padding-bottom: 80px;">
+        <div class="app-header">
+            <h3>المتبرعين</h3>
+            <button class="btn text" onclick="logout()"><span class="material-icons-round">logout</span></button>
+        </div>
+
+        <div class="card" style="display: flex; padding: 5px; margin-bottom: 15px;">
+            <button class="btn text" style="flex:1" id="tab-donor-requests" onclick="switchDonorTab('requests')">الطلبات</button>
+            <button class="btn text" style="flex:1" id="tab-donor-profile" onclick="switchDonorTab('profile')">حسابي</button>
+        </div>
+
+        <div id="view-donor-requests-list">
+            <div class="sub-tabs">
+                <div class="sub-tab active" id="subtab-donor-available" onclick="filterDonorRequests('available')">متاح للتبرع</div>
+                <div class="sub-tab" id="subtab-donor-reserved" onclick="filterDonorRequests('reserved')">حجوزاتي</div>
+            </div>
+            <div id="donor-requests-container"></div>
+        </div>
+
+        <div id="view-donor-profile">
+            <div class="card" style="text-align: center;">
+                <div style="width: 80px; height: 80px; background: var(--md-sys-color-primary); border-radius: 50%; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; color: white;">
+                    <span class="material-icons-round" style="font-size: 40px;">volunteer_activism</span>
+                </div>
+                <h3>متبرع ذو_gold</h3>
+                <p>شكراً لدعمك للمساجد والمغاسل</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. Notifications Screen -->
+    <div id="notifications-screen" class="screen" style="padding-bottom: 80px;">
+        <div class="app-header">
+            <h3>التنبيهات</h3>
+            <button class="btn text" onclick="navTo('home')"><span class="material-icons-round">close</span></button>
+        </div>
+        <div id="notifications-list"></div>
+    </div>
+
+    <!-- Modal 1: Request Details (Donor) -->
+    <div id="detail-modal" class="modal-overlay" onclick="closeModal(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+                <h3 id="modal-title">تفاصيل الطلب</h3>
+                <button class="btn text" onclick="closeModalDirect()"><span class="material-icons-round">close</span></button>
+            </div>
+            
+            <div class="detail-row">
+                <span class="detail-label">المنشأة</span>
+                <span class="detail-value link" id="modal-publisher" onclick="showPublisherContact()">-</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">نوع الاحتياج</span>
+                <span class="detail-value" id="modal-type">-</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">الموديل / النوع</span>
+                <span class="detail-value" id="modal-model">-</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">الشركة</span>
+                <span class="detail-value" id="modal-company">-</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">الكمية المطلوبة</span>
+                <span class="detail-value" style="color:var(--md-sys-color-primary); font-size:1.1rem;" id="modal-quantity">-</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">التكلفة التقديرية</span>
+                <span class="detail-value" id="modal-cost">-</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">الحالة</span>
+                <span class="detail-value" id="modal-status">-</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">تاريخ النشر</span>
+                <span class="detail-value" id="modal-date">-</span>
+            </div>
+
+            <div style="margin-top:20px;" id="modal-actions"></div>
+        </div>
+    </div>
+
+    <!-- Modal 2: Publisher Contact (Donor) -->
+    <div id="publisher-contact-modal" class="modal-overlay" onclick="closeContactModal(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+                <h3>بيانات التواصل</h3>
+                <button class="btn text" onclick="closeContactModalDirect()"><span class="material-icons-round">close</span></button>
+            </div>
+
+            <div class="detail-row">
+                <span class="detail-label">اسم المنشأة</span>
+                <span class="detail-value" id="contact-name">-</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">المسؤول</span>
+                <span class="detail-value" id="contact-manager">-</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">العنوان</span>
+                <span class="detail-value" id="contact-address">-</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">الهاتف</span>
+                <a class="detail-value link" id="contact-phone" href="#" style="color:var(--md-sys-color-primary)">-</a>
+            </div>
+
+            <div style="margin-top: 15px;">
+                <label style="font-size:0.9rem; color:#666; margin-bottom:5px; display:block;">الموقع على الخريطة</label>
+                <div id="contact-map-container" class="map-container">
+                    <!-- Google Maps Embed Iframe will be injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bottom-nav" id="bottom-nav" style="display:none;">
+        <button class="nav-item active" onclick="navTo('home')">
+            <span class="material-icons-round">home</span>
+            <span>الرئيسية</span>
+        </button>
+        <button class="nav-item" onclick="navTo('notifications')">
+            <span class="material-icons-round">notifications</span>
+            <span>التنبيهات</span>
+        </button>
+    </div>
+</div>
+
+<!-- Leaflet JS (OpenStreetMap) -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+<script>
+    /* MOCK BACKEND */
+    const db = {
+        currentUser: null,
+        init: () => {
+            if(!localStorage.getItem('mock_needs')) localStorage.setItem('mock_needs', JSON.stringify([]));
+            if(!localStorage.getItem('mock_requests')) localStorage.setItem('mock_requests', JSON.stringify([]));
+            if(!localStorage.getItem('mock_users')) localStorage.setItem('mock_users', JSON.stringify([]));
+            if(!localStorage.getItem('mock_notifications')) localStorage.setItem('mock_notifications', JSON.stringify([]));
+        },
+        getCollection: (name) => JSON.parse(localStorage.getItem(name) || '[]'),
+        saveCollection: (name, data) => localStorage.setItem(name, JSON.stringify(data)),
+        generateId: () => '_' + Math.random().toString(36).substr(2, 9),
+        
+        addNotification: (userId, type, message) => {
+            const notifs = db.getCollection('mock_notifications');
+            const newNotif = {
+                id: db.generateId(),
+                userId: userId,
+                type: type,
+                message: message,
+                date_created: new Date().toISOString(),
+                read: false
+            };
+            notifs.unshift(newNotif);
+            db.saveCollection('mock_notifications', notifs);
+        },
+        getNotifications: (userId) => {
+            return db.getCollection('mock_notifications').filter(n => n.userId === userId);
+        },
+
+        addUser: (user) => {
+            const users = db.getCollection('mock_users');
+            users.push(user);
+            db.saveCollection('mock_users', users);
+        },
+        addNeed: (need) => {
+            const needs = db.getCollection('mock_needs');
+            needs.push(need);
+            db.saveCollection('mock_needs', needs);
+        },
+        addRequest: (req) => {
+            const reqs = db.getCollection('mock_requests');
+            reqs.unshift(req);
+            db.saveCollection('mock_requests', reqs);
+        },
+        updateRequestStatus: (id, status) => {
+            const reqs = db.getCollection('mock_requests');
+            const idx = reqs.findIndex(r => r.id === id);
+            if(idx > -1) {
+                reqs[idx].status = status;
+                db.saveCollection('mock_requests', reqs);
+                return true;
+            }
+            return false;
+        },
+        reserveRequest: (id, donorId) => {
+            const reqs = db.getCollection('mock_requests');
+            const idx = reqs.findIndex(r => r.id === id);
+            if(idx > -1) {
+                reqs[idx].status = 'Reserved';
+                reqs[idx].reservedBy = donorId;
+                db.saveCollection('mock_requests', reqs);
+                return true;
+            }
+            return false;
+        },
+        cancelReservation: (id) => {
+            const reqs = db.getCollection('mock_requests');
+            const idx = reqs.findIndex(r => r.id === id);
+            if(idx > -1) {
+                reqs[idx].status = 'Active';
+                reqs[idx].reservedBy = null;
+                db.saveCollection('mock_requests', reqs);
+                return true;
+            }
+            return false;
+        },
+        deleteRequest: (id) => {
+            let reqs = db.getCollection('mock_requests');
+            const initialLen = reqs.length;
+            reqs = reqs.filter(r => r.id !== id);
+            db.saveCollection('mock_requests', reqs);
+            return reqs.length < initialLen;
+        },
+        getNeedsByPublisher: (pubId) => db.getCollection('mock_needs').filter(n => n.publisherId === pubId),
+        getAllActiveRequests: () => db.getCollection('mock_requests').filter(r => r.status === 'Active'), 
+        getMyReservedRequests: (donorId) => db.getCollection('mock_requests').filter(r => r.status === 'Reserved' && r.reservedBy === donorId),
+        getRequestsByPublisher: (pubId) => db.getCollection('mock_requests').filter(r => r.publisherId === pubId),
+        getUserById: (id) => db.getCollection('mock_users').find(u => u.id === id), 
+        getUserByPhone: (phone) => db.getCollection('mock_users').find(u => u.phone === phone)
+    };
+
+    let selectedRole = 'publisher';
+    let currentPublisherTab = 'needs';
+    let currentDonorTab = 'requests';
+    let currentPubFilter = 'pending'; 
+    let currentDonorFilter = 'available'; 
+
+    // MAPS GLOBALS
+    let regMap;
+    let regMarker;
+
+    window.addEventListener('DOMContentLoaded', () => {
+        db.init();
+        const savedUser = sessionStorage.getItem('currentUser');
+        if (savedUser) {
+            db.currentUser = JSON.parse(savedUser);
+            navigateToDashboard();
+        } else {
+            setTimeout(() => {
+                switchScreen('splash', 'auth-screen');
+                initRegMap(); 
+            }, 1500);
+        }
+    });
+
+    /* --- MAP LOGIC --- */
+    function initRegMap() {
+        if(regMap) return; 
+
+        // TRIPOLI COORDINATES
+        const defaultLat = 32.8872;
+        const defaultLng = 13.1913;
+
+        regMap = L.map('reg-map').setView([defaultLat, defaultLng], 13);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap'
+        }).addTo(regMap);
+
+        regMap.on('click', function(e) {
+            const { lat, lng } = e.latlng;
+            if(regMarker) regMap.removeLayer(regMarker);
+            regMarker = L.marker([lat, lng]).addTo(regMap);
+            document.getElementById('reg-lat').value = lat;
+            document.getElementById('reg-lng').value = lng;
+            document.getElementById('map-status').style.display = 'block';
+        });
+    }
+
+    function initContactMap(lat, lng) {
+        const container = document.getElementById('contact-map-container');
+        // Use Google Maps Embed API
+        // format: https://maps.google.com/maps?q=lat,lng&z=15&output=embed
+        const mapUrl = `https://maps.google.com/maps?q=${lat},${lng}&z=15&output=embed`;
+        
+        container.innerHTML = `<iframe class="google-map-embed" src="${mapUrl}" allowfullscreen></iframe>`;
+    }
+
+    /* --- AUTH LOGIC --- */
+    function setAuthMode(mode) {
+        document.getElementById('tab-login').classList.toggle('active', mode === 'login');
+        document.getElementById('tab-register').classList.toggle('active', mode === 'register');
+        document.getElementById('login-form-container').style.display = mode === 'login' ? 'block' : 'none';
+        document.getElementById('register-form-container').style.display = mode === 'register' ? 'block' : 'none';
+        
+        if(mode === 'register') {
+            setTimeout(() => {
+                if(!regMap) initRegMap();
+                regMap.invalidateSize();
+            }, 100);
+        }
+    }
+
+    function handleLogin(e) {
+        e.preventDefault();
+        const phone = document.getElementById('login-phone').value;
+        const user = db.getUserByPhone(phone);
+        if (user) {
+            db.currentUser = user;
+            sessionStorage.setItem('currentUser', JSON.stringify(user));
+            showToast(`مرحباً بك، ${user.facilityName || 'يا متبرع'}`);
+            navigateToDashboard();
+        } else {
+            showToast('رقم الهاتف غير مسجل', true);
+        }
+    }
+
+    function handleRegister(e) {
+        e.preventDefault();
+        const phone = document.getElementById('reg-phone').value;
+        if(db.getUserByPhone(phone)) {
+            showToast('رقم الهاتف مسجل بالفعل', true);
+            setAuthMode('login');
+            return;
+        }
+        const user = {
+            id: db.generateId(),
+            type: selectedRole,
+            activity: selectedRole === 'publisher' ? document.getElementById('reg-activity').value : null,
+            facilityName: selectedRole === 'publisher' ? document.getElementById('reg-facility-name').value : null,
+            address: selectedRole === 'publisher' ? document.getElementById('reg-address').value : null,
+            location: { 
+                lat: parseFloat(document.getElementById('reg-lat').value) || 32.8872, 
+                lng: parseFloat(document.getElementById('reg-lng').value) || 13.1913 
+            },
+            managerName: selectedRole === 'publisher' ? document.getElementById('reg-manager-name').value : null,
+            phone: phone
+        };
+        if (selectedRole === 'publisher') {
+            if(!user.facilityName || !user.managerName) {
+                showToast('يرجى ملء جميع حقول الناشر', true);
+                return;
+            }
+        }
+        db.addUser(user);
+        db.currentUser = user;
+        sessionStorage.setItem('currentUser', JSON.stringify(user));
+        showToast('تم إنشاء الحساب');
+        navigateToDashboard();
+    }
+
+    function logout() {
+        sessionStorage.removeItem('currentUser');
+        db.currentUser = null;
+        location.reload();
+    }
+
+    /* --- UI & NAV --- */
+    function switchScreen(fromId, toId) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(toId).classList.add('active');
+    }
+
+    function navTo(destination) {
+        if (destination === 'home') {
+            if (db.currentUser.type === 'publisher') {
+                switchScreen('notifications-screen', 'publisher-dashboard');
+                switchPublisherTab('needs');
+            } else {
+                switchScreen('notifications-screen', 'donor-dashboard');
+                switchDonorTab('requests');
+            }
+        } else if (destination === 'notifications') {
+            if (db.currentUser) {
+                switchScreen(db.currentUser.type === 'publisher' ? 'publisher-dashboard' : 'donor-dashboard', 'notifications-screen');
+                renderNotifications();
+            }
+        }
+    }
+
+    function navigateToDashboard() {
+        if (db.currentUser.type === 'publisher') {
+            switchScreen('auth-screen', 'publisher-dashboard');
+            document.getElementById('bottom-nav').style.display = 'flex';
+            loadPublisherProfile();
+            switchPublisherTab('needs');
+        } else {
+            switchScreen('auth-screen', 'donor-dashboard');
+            document.getElementById('bottom-nav').style.display = 'flex';
+            switchDonorTab('requests');
+        }
+    }
+
+    function selectRole(role, el) {
+        selectedRole = role;
+        document.querySelectorAll('.role-card').forEach(c => c.classList.remove('selected'));
+        el.classList.add('selected');
+        document.getElementById('publisher-fields').style.display = role === 'publisher' ? 'block' : 'none';
+        if(role === 'publisher') {
+             setTimeout(() => { if(!regMap) initRegMap(); regMap.invalidateSize(); }, 100);
+        }
+    }
+
+    function showToast(msg, isError = false) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toast-message').textContent = msg;
+        toast.style.backgroundColor = isError ? '#d32f2f' : '#323232';
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    /* --- NOTIFICATIONS --- */
+    function renderNotifications() {
+        const container = document.getElementById('notifications-list');
+        const notifs = db.getNotifications(db.currentUser.id);
+        
+        if(notifs.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding: 20px; color:#888;">لا توجد تنبيهات جديدة.</div>';
+            return;
+        }
+
+        let html = '';
+        notifs.forEach(n => {
+            const icon = n.type === 'reserved' ? 'local_offer' : 'check_circle';
+            const date = new Date(n.date_created).toLocaleDateString('ar-SA');
+            
+            html += `
+            <div class="notif-card">
+                <div class="notif-icon">
+                    <span class="material-icons-round">${icon}</span>
+                </div>
+                <div class="notif-content">
+                    <div class="notif-title">${n.message}</div>
+                    <div class="notif-time">${date}</div>
+                </div>
+            </div>`;
+        });
+        container.innerHTML = html;
+    }
+
+    /* --- PUBLISHER LOGIC --- */
+    function loadPublisherProfile() {
+        const u = db.currentUser;
+        document.getElementById('profile-name').textContent = u.facilityName;
+        document.getElementById('profile-type').textContent = u.activity === 'water' ? 'محطة تحلية' : 'مغسلة أموات';
+        document.getElementById('profile-manager').textContent = u.managerName;
+        document.getElementById('profile-phone').textContent = u.phone;
+    }
+
+    function switchPublisherTab(tab) {
+        currentPublisherTab = tab;
+        ['view-pub-needs-list', 'view-pub-add-need', 'view-pub-requests-list', 'view-pub-create-request', 'view-pub-profile'].forEach(id => {
+            document.getElementById(id).style.display = 'none';
+        });
+        document.getElementById('fab-pub').style.display = 'none';
+
+        if (tab === 'needs') {
+            document.getElementById('view-pub-needs-list').style.display = 'block';
+            document.getElementById('fab-pub').style.display = 'flex';
+            renderNeedsList();
+        } else if (tab === 'requests') {
+            document.getElementById('view-pub-requests-list').style.display = 'block';
+            document.getElementById('fab-pub').style.display = 'flex';
+            filterPubRequests('pending');
+        } else if (tab === 'profile') {
+            document.getElementById('view-pub-profile').style.display = 'block';
+        }
+    }
+
+    function handleFabClick() {
+        if (currentPublisherTab === 'needs') {
+            document.getElementById('view-pub-needs-list').style.display = 'none';
+            document.getElementById('view-pub-add-need').style.display = 'block';
+            document.getElementById('fab-pub').style.display = 'none';
+        } else if (currentPublisherTab === 'requests') {
+            document.getElementById('view-pub-requests-list').style.display = 'none';
+            prepareCreateRequestForm();
+            document.getElementById('view-pub-create-request').style.display = 'block';
+            document.getElementById('fab-pub').style.display = 'none';
+        }
+    }
+
+    /* Publisher: Needs */
+    function toggleNeedFields() {
+        const type = document.getElementById('need-type').value;
+        document.getElementById('need-model-group').style.display = type === 'filter' ? 'block' : 'none';
+    }
+    function handleAddNeed(e) {
+        e.preventDefault();
+        const type = document.getElementById('need-type').value;
+        const need = {
+            id: db.generateId(),
+            publisherId: db.currentUser.id,
+            type: type,
+            model: type === 'filter' ? document.getElementById('need-model').value : null,
+            company: document.getElementById('need-company').value,
+            image: 'https://picsum.photos/seed/need/50/50',
+            notes: ''
+        };
+        db.addNeed(need);
+        showToast('تمت إضافة الاحتياج');
+        switchPublisherTab('needs');
+    }
+    function renderNeedsList() {
+        const container = document.getElementById('view-pub-needs-list');
+        const needs = db.getNeedsByPublisher(db.currentUser.id);
+        if (needs.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding: 20px; color:#888;">لا توجد احتياجات.</div>';
+            return;
+        }
+        let html = '';
+        needs.forEach(n => {
+            const typeLabel = n.type === 'filter' ? 'فلتر' : 'كفن';
+            html += `<div class="card"><strong>${typeLabel}</strong> - ${n.company}</div>`;
+        });
+        container.innerHTML = html;
+    }
+
+    /* Publisher: Requests */
+    function prepareCreateRequestForm() {
+        const select = document.getElementById('req-need-select');
+        select.innerHTML = '';
+        const needs = db.getNeedsByPublisher(db.currentUser.id);
+        if(needs.length === 0) { select.innerHTML = '<option>لا توجد احتياجات</option>'; return; }
+        needs.forEach(n => {
+            const label = n.type === 'filter' ? `فلتر: ${n.model}` : `كفن`;
+            select.innerHTML += `<option value="${n.id}">${label}</option>`;
+        });
+    }
+    function handleCreateRequest(e) {
+        e.preventDefault();
+        const needId = document.getElementById('req-need-select').value;
+        if(!needId) return;
+        const need = db.getCollection('mock_needs').find(n => n.id === needId);
+        const user = db.currentUser;
+        const cost = document.getElementById('req-cost').value;
+
+        const request = {
+            id: db.generateId(),
+            publisherId: user.id,
+            publisherName: user.facilityName,
+            needId: needId,
+            needType: need.type,
+            needModel: need.model,
+            needCompany: need.company,
+            quantity: document.getElementById('req-quantity').value,
+            estimatedCost: cost,
+            date_created: new Date().toISOString(),
+            status: 'Active',
+            reservedBy: null
+        };
+        db.addRequest(request);
+        showToast('تم نشر الطلب');
+        switchPublisherTab('requests');
+    }
+    
+    function filterPubRequests(filterType) {
+        currentPubFilter = filterType;
+        document.getElementById('subtab-pub-pending').classList.toggle('active', filterType === 'pending');
+        document.getElementById('subtab-pub-done').classList.toggle('active', filterType === 'done');
+        renderPublisherRequestsList();
+    }
+
+    function renderPublisherRequestsList() {
+        const container = document.getElementById('pub-requests-container');
+        let reqs = db.getRequestsByPublisher(db.currentUser.id);
+
+        if (currentPubFilter === 'pending') {
+            reqs = reqs.filter(r => r.status !== 'Completed');
+        } else {
+            reqs = reqs.filter(r => r.status === 'Completed');
+        }
+
+        if (reqs.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding: 20px; color:#888;">لا توجد طلبات في هذه الفئة.</div>';
+            return;
+        }
+
+        let html = '';
+        reqs.forEach(r => {
+            const date = new Date(r.date_created).toLocaleDateString('ar-SA');
+            const reqTitle = r.needType === 'filter' ? `فلتر (${r.needModel})` : `كفن`;
+            const reqSubtitle = r.needCompany || 'شركة غير محددة';
+            
+            let statusLabel = 'نشط';
+            let statusClass = 'status-active';
+            if(r.status === 'Reserved') { statusLabel = 'محجوز'; statusClass = 'status-reserved'; }
+            if(r.status === 'Completed') { statusLabel = 'مكتمل'; statusClass = 'status-completed'; }
+
+            html += `
+            <div class="card" style="border-right: 4px solid ${r.status === 'Completed' ? '#999' : 'var(--md-sys-color-primary)'}; opacity: ${r.status === 'Completed' ? '0.7' : '1'};">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                    <div>
+                        <h4 style="margin-bottom:4px;">${reqTitle}</h4>
+                        <p style="font-size:0.85rem; color:#555; margin-bottom:4px;">${reqSubtitle}</p>
+                        ${r.estimatedCost ? `<small style="color:var(--md-sys-color-primary)">${r.estimatedCost} د.ل</small>` : ''}
+                    </div>
+                    <span class="status-badge ${statusClass}">${statusLabel}</span>
+                </div>
+                <div style="font-size:0.85rem; color:#666; margin-top:8px;">
+                    الكمية: ${r.quantity} | ${date}
+                </div>
+                
+                ${r.status !== 'Completed' ? `
+                <div class="request-actions">
+                    <button class="btn btn-action btn-done" onclick="markDone('${r.id}')">
+                        <span class="material-icons-round" style="font-size:16px;">check</span> إنجاز
+                    </button>
+                    <button class="btn btn-action btn-delete" onclick="deleteRequest('${r.id}')">
+                        <span class="material-icons-round" style="font-size:16px;">delete</span> حذف
+                    </button>
+                </div>
+                ` : ''}
+            </div>`;
+        });
+        container.innerHTML = html;
+    }
+
+    function markDone(reqId) {
+        if(confirm('هل أنت متأكد من إكمال هذا الطلب؟')) {
+            const req = db.getCollection('mock_requests').find(r => r.id === reqId);
+            if(req && db.updateRequestStatus(reqId, 'Completed')) {
+                showToast('تم تحديث الحالة إلى مكتمل');
+                // Notify Donor
+                if(req.reservedBy) {
+                    db.addNotification(req.reservedBy, 'done', `تم إكمال طلبك (${req.publisherName}) وحصله`);
+                }
+                renderPublisherRequestsList();
+            }
+        }
+    }
+    function deleteRequest(reqId) {
+        if(confirm('هل أنت متأكد من حذف هذا الطلب نهائياً؟')) {
+            if(db.deleteRequest(reqId)) {
+                showToast('تم حذف الطلب');
+                renderPublisherRequestsList();
+            }
+        }
+    }
+
+    /* --- DONOR LOGIC --- */
+    function switchDonorTab(tab) {
+        currentDonorTab = tab;
+        document.getElementById('view-donor-requests-list').style.display = tab === 'requests' ? 'block' : 'none';
+        document.getElementById('view-donor-profile').style.display = tab === 'profile' ? 'block' : 'none';
+        if(tab === 'requests') {
+            filterDonorRequests('available'); 
+        }
+    }
+
+    function filterDonorRequests(filterType) {
+        currentDonorFilter = filterType;
+        document.getElementById('subtab-donor-available').classList.toggle('active', filterType === 'available');
+        document.getElementById('subtab-donor-reserved').classList.toggle('active', filterType === 'reserved');
+        renderDonorRequestsList();
+    }
+
+    function renderDonorRequestsList() {
+        const container = document.getElementById('donor-requests-container');
+        let reqs = [];
+
+        if (currentDonorFilter === 'available') {
+            reqs = db.getAllActiveRequests();
+        } else {
+            reqs = db.getMyReservedRequests(db.currentUser.id);
+        }
+
+        if (reqs.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding: 20px; color:#888;">لا توجد طلبات في هذه الفئة.</div>';
+            return;
+        }
+
+        let html = '';
+        reqs.forEach(r => {
+            const typeLabel = r.needType === 'filter' ? 'فلتر' : 'كفن';
+            html += `
+            <div class="card" onclick="showDonorRequestDetails('${r.id}')">
+                <div class="item-row">
+                    <strong>${typeLabel}</strong>
+                    <span style="color:var(--md-sys-color-primary); font-weight:bold;">${r.quantity}</span>
+                </div>
+                <div style="font-size:0.9rem; margin-top:5px; color:#666;">${r.publisherName}</div>
+                <div style="margin-top:8px; font-size:0.8rem; color:#888;">اضغط للتفاصيل</div>
+            </div>`;
+        });
+        container.innerHTML = html;
+    }
+
+    let currentModalReqId = null;
+
+    function showDonorRequestDetails(id) {
+        const req = db.getCollection('mock_requests').find(r => r.id === id);
+        if(!req) return;
+        currentModalReqId = id;
+
+        document.getElementById('modal-publisher').textContent = req.publisherName;
+        document.getElementById('modal-publisher').setAttribute('onclick', `showPublisherContact('${req.publisherId}')`);
+
+        document.getElementById('modal-type').textContent = req.needType === 'filter' ? 'فلتر مياه' : 'كفن';
+        document.getElementById('modal-model').textContent = req.needModel || '-';
+        document.getElementById('modal-company').textContent = req.needCompany || '-';
+        document.getElementById('modal-quantity').textContent = req.quantity;
+        document.getElementById('modal-cost').textContent = req.estimatedCost ? `${req.estimatedCost} د.ل` : 'غير محدد';
+        document.getElementById('modal-date').textContent = new Date(req.date_created).toLocaleDateString('ar-SA');
+
+        const actionsDiv = document.getElementById('modal-actions');
+        actionsDiv.innerHTML = ''; 
+
+        let statusText = 'متاح';
+        if(req.status === 'Reserved') statusText = 'محجوز';
+        if(req.status === 'Completed') statusText = 'مكتمل';
+        document.getElementById('modal-status').textContent = statusText;
+
+        if (req.status === 'Active') {
+            actionsDiv.innerHTML = `<button class="btn" onclick="reserveRequest()">حجز للتبرع</button>`;
+        } else if (req.status === 'Reserved') {
+            if (req.reservedBy === db.currentUser.id) {
+                actionsDiv.innerHTML = `<button class="btn warning" onclick="cancelReservationFromModal()">إلغاء الحجز</button>`;
+            } else {
+                actionsDiv.innerHTML = `<button class="btn disabled">محجوز بواسطة متبرع آخر</button>`;
+            }
+        }
+
+        document.getElementById('detail-modal').classList.add('active');
+    }
+
+    function closeModal(e) {
+        if(e.target.id === 'detail-modal') {
+            document.getElementById('detail-modal').classList.remove('active');
+        }
+    }
+    function closeModalDirect() {
+        document.getElementById('detail-modal').classList.remove('active');
+    }
+
+    function reserveRequest() {
+        if(!currentModalReqId) return;
+        if(db.reserveRequest(currentModalReqId, db.currentUser.id)) {
+            closeModalDirect();
+            showToast('تم حجز الطلب بنجاح!');
+            
+            // Notify Publisher
+            const req = db.getCollection('mock_requests').find(r => r.id === currentModalReqId);
+            if(req) {
+                db.addNotification(req.publisherId, 'reserved', `تم حجز طلبك: ${req.publisherName}`);
+            }
+
+            filterDonorRequests(currentDonorFilter); 
+        }
+    }
+
+    function cancelReservationFromModal() {
+        if(!currentModalReqId) return;
+        if(db.cancelReservation(currentModalReqId)) {
+            closeModalDirect();
+            showToast('تم إلغاء الحجز، الطلب متاح للجميع');
+            filterDonorRequests(currentDonorFilter);
+        }
+    }
+
+    // Publisher Contact Logic
+    function showPublisherContact(pubId) {
+        const pubUser = db.getUserById(pubId);
+        if(!pubUser) return;
+
+        document.getElementById('contact-name').textContent = pubUser.facilityName || 'غير معروف';
+        document.getElementById('contact-manager').textContent = pubUser.managerName || 'غير محدد';
+        document.getElementById('contact-address').textContent = pubUser.address || 'غير محدد';
+        
+        const phoneEl = document.getElementById('contact-phone');
+        phoneEl.textContent = pubUser.phone;
+        phoneEl.href = `tel:${pubUser.phone}`;
+
+        document.getElementById('publisher-contact-modal').classList.add('active');
+
+        // Init Google Maps Embed
+        setTimeout(() => {
+            initContactMap(pubUser.location.lat, pubUser.location.lng);
+        }, 100);
+    }
+
+    function closeContactModal(e) {
+        if(e.target.id === 'publisher-contact-modal') {
+            document.getElementById('publisher-contact-modal').classList.remove('active');
+        }
+    }
+    function closeContactModalDirect() {
+        document.getElementById('publisher-contact-modal').classList.remove('active');
+    }
+
+    function loadDummyData() {
+        // Tripoli Coordinates
+        const pubUser = { id: 'pub1', type: 'publisher', activity: 'water', facilityName: 'مسجد الفلاح', managerName: 'أحمد محمد', phone: '0912345678', address: 'طرابلس، وسط المدينة', location: {lat: 32.8872, lng: 13.1913} };
+        const need1 = { id: 'n1', publisherId: 'pub1', type: 'filter', model: '20 Inch', company: 'PureWater', image: '' };
+        const req1 = { id: 'r1', publisherId: 'pub1', publisherName: 'مسجد الفلاح', needId: 'n1', needType: 'filter', needModel: '20 Inch', needCompany: 'PureWater', quantity: 5, estimatedCost: 150, date_created: new Date().toISOString(), status: 'Active', reservedBy: null };
+        
+        const donorUser = { id: 'donor1', type: 'donor', phone: '0999999999' };
+
+        db.addUser(pubUser);
+        db.addUser(donorUser);
+        db.addNeed(need1);
+        db.addRequest(req1);
+        
+        db.currentUser = pubUser;
+        sessionStorage.setItem('currentUser', JSON.stringify(pubUser));
+        showToast('تم تحميل بيانات تجريبية');
+        navigateToDashboard();
+    }
+</script>
+</body>
+</html>
